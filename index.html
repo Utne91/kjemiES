@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escape Room – Rom 1–11 (med Molekyl‑bygger i Rom 10)</title>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:#0b0f1a;color:#eef2ff}
+  header{padding:14px;text-align:center;background:#111735}
+  .toolbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+  button{border:0;padding:9px 12px;border-radius:12px;cursor:pointer;font-weight:700}
+  .pri{background:linear-gradient(180deg,#10b981,#0ea76a);color:#06211a}
+  .sec{background:linear-gradient(180deg,#242a48,#1a203e);color:#fff}
+  .warn{background:linear-gradient(180deg,#f59e0b,#d97706);color:#111}
+  .debug{font-size:12px;text-align:center;opacity:.9;padding:6px}
+  main.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;width:min(1100px,94vw);margin:14px auto}
+  .card{background:linear-gradient(160deg,#161b2e,#1b2140);border:1px solid rgba(255,255,255,.1);padding:14px;border-radius:12px}
+  .card h3{margin:0 0 6px}
+  .badge{display:inline-block;background:#273057;padding:4px 8px;border-radius:999px;font-size:12px;margin-bottom:8px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .screen{display:none;width:min(1100px,94vw);margin:14px auto;padding:14px;background:#121939;border-radius:12px;border:1px solid rgba(255,255,255,.1)}
+  .screen.active{display:block}
+  .result{margin-top:10px;padding:10px;background:#22294f;border-radius:10px}
+  .success{background:rgba(16,185,129,.18);border:1px solid rgba(16,185,129,.65);color:#eafff4}
+  .answers button{display:block;width:100%;margin:4px 0;text-align:left;border-radius:10px;background:#22294f;color:#fff;padding:8px}
+  .text{white-space:pre-line;background:#0f1636;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.08)}
+  input[type=text], input[type=number], select{padding:8px;border-radius:10px;border:1px solid #3b466e;background:#0c1230;color:#fff}
+  .code-pill{display:inline-block;background:rgba(16,185,129,.18);border:1px solid rgba(16,185,129,.6);padding:4px 8px;border-radius:999px;font-weight:900;letter-spacing:.4px}
+  fieldset{border:1px solid rgba(255,255,255,.15);border-radius:10px;margin:10px 0;padding:8px}
+  legend{padding:0 6px}
+  label{display:inline-block;margin:4px 12px 4px 0}
+  /* Snake */
+  .snake-wrap{width:340px;max-width:94vw}
+  canvas.snake{display:block;width:300px;height:300px;background:#0b1229;border-radius:8px;border:1px solid rgba(255,255,255,.1);margin:0 auto}
+  /* Molekyl-bygger */
+  .ion-wrap{width:min(520px,96vw);margin:0 auto;text-align:center}
+  canvas.ion{display:block;width:320px;height:420px;background:#0b1229;border-radius:10px;border:1px solid rgba(255,255,255,.12);margin:10px auto}
+  .hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center}
+  .hud .chip{background:#1a2044;border:1px solid rgba(255,255,255,.12);padding:6px 10px;border-radius:999px;font-weight:700}
+  /* PIN modal */
+  .modal{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.5);z-index:50}
+  .modal.open{display:grid}
+  .modal-card{background:#101634;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px;width:min(420px,92vw)}
+  .pin-grid{display:flex;gap:8px;justify-content:center;margin:8px 0}
+  .pin-grid input{width:52px;height:58px;text-align:center;font-size:26px;font-weight:900;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#0d1228;color:#fff}
+  .error{color:#ffb4b4;font-weight:700;min-height:1.2em;text-align:center}
+  /* Trophy */
+  .trophy{font-size:64px;line-height:1;margin:8px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Escape Room – Rom 1–11</h1>
+  <div class="toolbar">
+    <button id="btnOverview" class="sec" hidden>⟵ Oversikt</button>
+    <button id="btnNewRound" class="warn">Ny runde</button>
+  </div>
+</header>
+
+<div id="dbg" class="debug">Init…</div>
+
+<main id="overview" class="grid"></main>
+
+<section id="roomScreen" class="screen">
+  <h2 id="roomTitle">Rom</h2>
+  <div id="roomStatus" class="badge">🔓 Åpnet</div>
+  <div id="roomPlaceholder" class="result"></div>
+  <div class="row" style="margin-top:10px">
+    <button id="btnBack" class="sec">⟵ Til oversikt</button>
+  </div>
+</section>
+
+<!-- Lærer-PIN modal -->
+<div id="pinModal" class="modal" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <h3>Lås opp rom (PIN)</h3>
+    <div class="pin-grid">
+      <input maxlength="1" aria-label="PIN 1">
+      <input maxlength="1" aria-label="PIN 2">
+      <input maxlength="1" aria-label="PIN 3">
+      <input maxlength="1" aria-label="PIN 4">
+    </div>
+    <div id="pinError" class="error"></div>
+    <div class="row" style="justify-content:flex-end">
+      <button id="pinCancel" class="sec">Avbryt</button>
+      <button id="pinOk" class="pri">OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const dbg = document.getElementById('dbg');
+  function log(m){ dbg.textContent = "🧪 " + m; }
+
+  // ==== Runde / Koder (localStorage) ====
+  const TOTAL = 11;
+  const NS = "erR1_11_full"; // namespace
+  const SKEY_SESSION=NS+"_session", SKEY_CODES=NS+"_codes";
+  const keyFor = id => NS+"_unlocked_"+id;
+  const codeKeyFor = id => NS+"_code_"+id;
+  const CODE_BANK = {
+    1:["P+","ATOM","GRUNN","TAB","E8","PROT"],
+    2:["IONK","LADN","SKAL","ELEK","NETT","PLUS"],
+    3:["CELL","MEMB","KJERNE","MITO","RIBO","DNA"],
+    4:["UGLE","NIVA","LEDD","ENER","TROF","NEDB"],
+    5:["EKO","ART","HAB","NIO","SAML","BAL"],
+    6:["GEN","ARV","KROM","SPIR","BASER","RNA"],
+    7:["PH","SALT","BOND","MIX","H2O","CO2"],
+    8:["BAL","EQ","STØK","KOEF","REAK","LIK"],
+    9:["PH2","OKS","RED","OKID","BASE","SYRE"],
+    10:["MOL","H2O","CO2","SALT","ATOM","BOND"]
+    // Rom 11 har ingen egen kode – det er sluttporten
+  };
+  function shuffle(a){const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];}return r;}
+  function pick(a){return a[Math.floor(Math.random()*(a.length))];}
+  function getChosenCodes(){try{const raw=localStorage.getItem(SKEY_CODES);return raw?JSON.parse(raw):null;}catch(e){return null}}
+  function setChosenCodes(map){localStorage.setItem(SKEY_CODES, JSON.stringify(map));}
+  function ensureRound(){
+    let sid=localStorage.getItem(SKEY_SESSION), chosen=getChosenCodes();
+    if(!sid || !chosen){
+      sid=Math.random().toString(36).slice(2,10); localStorage.setItem(SKEY_SESSION,sid);
+      chosen={}; for(const r in CODE_BANK){ chosen[r]=pick(CODE_BANK[r]); } setChosenCodes(chosen);
+      for(let i=1;i<=TOTAL;i++){ localStorage.setItem(keyFor(i),'0'); localStorage.removeItem(codeKeyFor(i)); }
+      localStorage.setItem(keyFor(1),'1');
+    }
+    return chosen;
+  }
+  function getChosen(id){const c=getChosenCodes()||{};return (c[String(id)]||"").toString().toUpperCase()}
+  function isUnlocked(id){return localStorage.getItem(keyFor(id))==='1'}
+  function setUnlocked(id,v){localStorage.setItem(keyFor(id),v?'1':'0')}
+
+  // ==== DOM ====
+  const overview=document.getElementById('overview');
+  const screen=document.getElementById('roomScreen');
+  const roomTitle=document.getElementById('roomTitle');
+  const roomStatus=document.getElementById('roomStatus');
+  const roomPlaceholder=document.getElementById('roomPlaceholder');
+  const btnOverview=document.getElementById('btnOverview');
+  const btnBack=document.getElementById('btnBack');
+  const btnNewRound=document.getElementById('btnNewRound');
+
+  function insertTop(roomId, code, already){
+    const old=document.getElementById('topBanner'); if(old) old.remove();
+    const b=document.createElement('div'); b.id='topBanner'; b.className='result success';
+    b.innerHTML = (already? '🔁 Kode tidligere hentet' : `✅ Rom ${roomId} er fullført!`) +
+                  `<br>🔑 Kode: <span class="code-pill">${code}</span>` + (roomId<TOTAL? `<br>🔓 Rom ${roomId+1} er nå åpent.`:'');
+    roomPlaceholder.prepend(b);
+    try{ b.scrollIntoView({behavior:'smooth',block:'start'});}catch{}
+  }
+
+  function awardCode(roomId, code, container){
+    const c=(code||'').toString().toUpperCase();
+    localStorage.setItem(codeKeyFor(roomId), c);
+    insertTop(roomId, c, false);
+    if(roomId<TOTAL){ setUnlocked(roomId+1,true); renderOverview(); }
+    if(container){
+      const note=document.createElement('div'); note.className='result';
+      note.innerHTML=`🔑 Kode vist øverst: <span class="code-pill">${c}</span>`; container.appendChild(note);
+    }
+  }
+
+  // ==== Oversikt ====
+  function renderOverview(){
+    screen.classList.remove('active'); btnOverview.hidden=true;
+    overview.innerHTML='';
+    for(let i=1;i<=TOTAL;i++){
+      const card=document.createElement('article'); card.className='card';
+      const h=document.createElement('h3'); h.textContent='Rom '+i; card.appendChild(h);
+      const badge=document.createElement('div'); badge.className='badge'; badge.textContent=isUnlocked(i)?'🔓 Åpen':'🔒 Låst'; card.appendChild(badge);
+      const saved=localStorage.getItem(codeKeyFor(i)); if(saved){ const s=document.createElement('div'); s.className='result'; s.textContent='Kode hentet: '+saved; card.appendChild(s); }
+      const row=document.createElement('div'); row.className='row';
+      const openBtn=document.createElement('button'); openBtn.className=isUnlocked(i)?'pri':'sec'; openBtn.textContent=isUnlocked(i)?'Åpne':'Låst';
+      openBtn.onclick=()=>{ if(isUnlocked(i)) openRoom(i); };
+      const pinBtn=document.createElement('button'); pinBtn.className='sec'; pinBtn.textContent='Lås opp (PIN)';
+      pinBtn.onclick=()=>window.openPin(i);
+      row.append(openBtn,pinBtn);
+      card.appendChild(row);
+      overview.appendChild(card);
+    }
+    log('Oversikt lastet – 11 rom');
+  }
+
+  // ==== Åpne rom ====
+  function openRoom(id){
+    roomTitle.textContent='Rom '+id;
+    roomStatus.textContent=isUnlocked(id)?'🔓 Åpnet':'🔒 Låst';
+    roomPlaceholder.innerHTML='';
+    screen.classList.add('active'); btnOverview.hidden=false;
+    if(!isUnlocked(id)){ setUnlocked(id,true); renderOverview(); }
+    const saved=localStorage.getItem(codeKeyFor(id)); if(saved){ insertTop(id, saved, true); }
+    if(id===1) renderRoom1();
+    else if(id===2) renderRoom2();
+    else if(id===3) renderRoom3();
+    else if(id===4) renderRoom4();
+    else if(id===5) renderRoom5();
+    else if(id===6) renderRoom6();
+    else if(id===7) renderRoom7();
+    else if(id===8) renderRoom8();
+    else if(id===9) renderRoom9();
+    else if(id===10) renderRoom10();
+    else if(id===11) renderRoom11();
+  }
+
+  // ==== Rom 1: 3-spm quiz ====
+  const R1=[
+    {q:"Hva er periodesystemet en oversikt over?",o:["Alle molekyler","Alle grunnstoffene","Alle atomer","Alle ioner"],c:"Alle grunnstoffene"},
+    {q:"Hva bestemmer hvilket grunnstoff et atom er?",o:["Antall elektroner","Antall protoner","Antall nøytroner","Størrelsen på kjernen"],c:"Antall protoner"},
+    {q:"Hva er ladningen til et proton?",o:["Negativ","Positiv","Ingen ladning","Dobbel ladning"],c:"Positiv"}
+  ];
+  function renderRoom1(){
+    const code=getChosen(1)||"KODE";
+    let idx=0,corr=0;
+    const q=document.createElement('div');
+    const ans=document.createElement('div'); ans.className='answers';
+    const next=document.createElement('button'); next.className='pri'; next.textContent='Neste'; next.disabled=true;
+    const fb=document.createElement('div'); fb.className='result'; fb.style.display='none';
+    roomPlaceholder.append(q,ans,next,fb);
+    function showQ(){
+      const item=R1[idx]; q.textContent=`Spørsmål ${idx+1}: ${item.q}`; ans.innerHTML=''; next.disabled=true;
+      shuffle(item.o).forEach(op=>{ const b=document.createElement('button'); b.textContent=op; b.onclick=()=>{
+        [...ans.children].forEach(x=>x.disabled=true);
+        if(op===item.c){ corr++; b.style.border='2px solid #10b981'; } else { b.style.border='2px solid #ef4444'; }
+        next.disabled=false;
+      }; ans.appendChild(b); });
+    }
+    function done(){
+      ans.innerHTML=''; next.style.display='none'; fb.style.display='block';
+      if(corr===R1.length){
+        awardCode(1, code, fb);
+        const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 2'; n.onclick=()=>openRoom(2); fb.appendChild(document.createElement('br')); fb.appendChild(n);
+      } else {
+        fb.textContent=`Du fikk ${corr}/${R1.length}. Du må ha alle riktige.`;
+        const r=document.createElement('button'); r.className='sec'; r.textContent='Prøv igjen'; r.onclick=()=>{ idx=0; corr=0; fb.style.display='none'; next.style.display='inline-block'; showQ(); }; fb.appendChild(document.createElement('br')); fb.appendChild(r);
+      }
+    }
+    next.onclick=()=>{ if(idx<R1.length-1){ idx++; showQ(); } else done(); };
+    showQ();
+  }
+
+  // ==== Rom 2: Lang tekst + kode "ion" (uten hint i input) ====
+  
+  // ==== Rom 2: Lang tekst + kode "ion" (robust scroll) ====
+  function renderRoom2(){
+    const roundCode=getChosen(2)||"KODE";
+    const text=`Åtteregelen
+Atomene er særlig stabile når de har åtte ytterelektroner, altså åtte elektroner i det ytterste skallet. I motsetning til antall protoner i kjernen, som alltid er det samme for et atom av et bestemt grunnstoff, kan antall elektroner rundt atomkjernen variere. Det er vanlig at atomer enten gir fra seg elektroner, tar opp ekstra elektroner, eller deler elektroner med hverandre for å få åtte elektroner i det ytterste skallet. Dette kalles åtteregelen.
+For atomer som hydrogen og helium, som bare har ett elektronskall, vil det å ha to elektroner i dette skallet gi lav energi og gjøre dem stabile.
+
+Når atomet har like mange elektroner rundt seg som det er protoner i kjernen, er atomet elektrisk nøytralt. Hvis det gir fra seg eller tar opp ekstra elektroner, blir antallet elektroner rundt atomkjernen forskjellig fra antall protoner i kjernen, og atomet får en negativ eller positiv ladning.
+
+Da kaller vi det ikke lenger et atom, men et ion. Negative ioner har flere elektroner enn protoner og får derfor negativ ladning. Negative ioner får stavelsen -id etter navnet på grunnstoffet, derfor heter det for eksempel fluoridion og kloridion, og ikke fluorion og klorion. Positive ioner har færre elektroner enn protoner, og får derfor positiv ladning. Hvis du ser på figurene over, vil du se at begge ionene i eksemplet har åtte ytterelektroner, og dermed oppfyller åtteregelen. Kan du finne ut hvilken ladning disse ionene har?`;
+    const tb=document.createElement('div'); tb.className='text'; tb.textContent=text; tb.style.maxHeight='340px'; tb.style.overflow='auto';
+    const row=document.createElement('div'); row.className='row'; row.style.marginTop='8px';
+    const inp=document.createElement('input'); inp.type='text'; inp.placeholder='';
+    const btn=document.createElement('button'); btn.className='pri'; btn.textContent='Sjekk'; btn.disabled=true;
+    const lockMsg=document.createElement('div'); lockMsg.className='result'; lockMsg.textContent='🔒 Bla i teksten før du kan svare.';
+    const fb=document.createElement('div'); fb.className='result';
+    roomPlaceholder.append(tb,lockMsg,row,fb); row.append(inp,btn);
+
+    function progress(el){
+      const top = el.scrollTop, vis = el.clientHeight, full = el.scrollHeight;
+      const p = full<=vis? 1 : (top+vis)/full;
+      return Math.max(0, Math.min(1, p));
+    }
+    function enable(){
+      if(btn.disabled){
+        btn.disabled=false;
+        lockMsg.textContent='✅ Du kan svare nå.';
+      }
+    }
+    // Enable immediately if no overflow (small screens sometimes show all at once)
+    if(tb.scrollHeight <= tb.clientHeight + 2){ enable(); }
+    // Enable when scrolled >= 85%
+    tb.addEventListener('scroll', ()=>{
+      if(progress(tb) >= 0.85) enable();
+    });
+    // Fallback: auto-enable after 6s (for browser quirks / zoom)
+    setTimeout(enable, 6000);
+
+    function normalizeAnswer(s){ try{return (s||'').toLowerCase().normalize('NFKD').replace(/[^a-z]/g,'');}catch(e){return (s||'').toLowerCase().replace(/[^a-z]/g,'');} }
+    function succeed(){
+      awardCode(2, roundCode, fb);
+      const note=document.createElement('div'); note.className='result'; note.textContent='Åpner Rom 3 …'; fb.appendChild(note);
+      setUnlocked(3,true);
+      setTimeout(()=>openRoom(3), 900);
+    }
+    btn.onclick=()=>{
+      const v = normalizeAnswer(inp.value);
+      if(v==='ion'){ succeed(); } else { fb.textContent='❌ Ikke riktig. Les nøye og prøv igjen.'; }
+    };
+  }
+
+
+
+  // ==== Rom 3: tekst → quiz-gate → hvem skal ut ====
+  const R3Q=[
+    {q:"Hva forteller periodenummeret?",o:["Antall elektronskall","Antall protoner","Antall ytterelektroner","Atommasse"],c:"Antall elektronskall"},
+    {q:"Hva har grunnstoffer i samme gruppe felles?",o:["Samme antall ytterelektroner","Samme atommasse","Samme antall protoner","Samme periode"],c:"Samme antall ytterelektroner"},
+    {q:"Hvilke grupper kalles innskuddsmetallene?",o:["Gruppe 3–12","Gruppe 1–2","Gruppe 13–18","Gruppe 6–8"],c:"Gruppe 3–12"}
+  ];
+  const ODDSETS=[
+    {opts:["Periode","Gruppe","Elektronskall","Molekyl"], odd:3},
+    {opts:["Hydrogen","Helium","Litium","Molekyl"], odd:3},
+    {opts:["Gruppe 1","Gruppe 2","Gruppe 17","Fotosyntese"], odd:3}
+  ];
+  function renderRoom3(){
+    const code=getChosen(3)||"KODE";
+    const text=`Perioder og grupper
+Hvis du kjenner til elektronskallmodellen og åtteregelen, er det lettere å forstå hvorfor periodesystemet ser ut slik det gjør. En vannrett rekke kalles en periode, og nummeret til perioden forteller hvor mange elektronskall grunnstoffene i perioden har elektroner i. Grunnstoffene i de vannrette rekkene har ytterelektroner i samme elektronskall. For eksempel har de to grunnstoffene hydrogen og helium i periode 1 bare elektroner i ett elektronskall, mens grunnstoffene i periode 7 har elektroner i sju elektronskall.
+
+De loddrette rekkene i periodesystemet kalles grupper. Vi har tidligere nevnt at grunnstoffer i samme gruppe har egenskaper som ligner på hverandre. Det er fordi de har samme antall ytterelektroner, slik du kan se av figuren på forrige side. Alle grunnstoffene i gruppe 1 har ett ytterelektron, og grunnstoffene i gruppe 2 har to ytterelektroner. Deretter kommer innskuddsmetallene i gruppe 3–12. De oppfører seg litt annerledes, men ofte har de også ett eller to ytterelektroner. Grunnstoffene i gruppe 13–18 har alle like mange ytterelektroner som det bakerste sifferet i gruppenummeret. Altså har grunnstoffene i gruppe 13 tre ytterelektroner, og grunnstoffene i gruppe 17 har sju ytterelektroner.`;
+    const t=document.createElement('div'); t.className='text'; t.textContent=text; roomPlaceholder.appendChild(t);
+    let idx=0,corr=0; const box=document.createElement('div'); box.className='result'; roomPlaceholder.appendChild(box);
+    const q=document.createElement('div'); const ans=document.createElement('div'); ans.className='answers';
+    const next=document.createElement('button'); next.className='pri'; next.textContent='Neste'; next.disabled=true;
+    box.append(q,ans,next);
+    const Qs=R3Q.map(x=>({q:x.q,o:shuffle(x.o),c:x.c}));
+    function show(){ const it=Qs[idx]; q.textContent=`Spørsmål ${idx+1}: ${it.q}`; ans.innerHTML=''; next.disabled=true;
+      it.o.forEach(op=>{ const b=document.createElement('button'); b.textContent=op; b.onclick=()=>{ [...ans.children].forEach(x=>x.disabled=true); if(op===it.c){corr++; b.style.border='2px solid #10b981'} else {b.style.border='2px solid #ef4444'}; next.disabled=false; }; ans.appendChild(b); });
+    }
+    function afterQuiz(){ ans.innerHTML=''; next.remove();
+      const sec=document.createElement('div'); sec.className='result'; sec.innerHTML='<strong>Hvem skal ut?</strong>';
+      const btns=document.createElement('div'); btns.className='answers'; const fb=document.createElement('div'); fb.className='result';
+      box.append(sec,btns,fb);
+      const set=ODDSETS[Math.floor(Math.random()*ODDSETS.length)];
+      function renderOdd(){ btns.innerHTML=''; fb.textContent='';
+        shuffle([0,1,2,3]).forEach(i=>{ const b=document.createElement('button'); b.textContent=set.opts[i]; b.onclick=()=>{ [...btns.children].forEach(x=>x.disabled=true);
+          if(i===set.odd){ b.style.border='2px solid #10b981'; awardCode(3, code, fb); const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 4'; n.onclick=()=>openRoom(4); fb.appendChild(document.createElement('br')); fb.appendChild(n); }
+          else { b.style.border='2px solid #ef4444'; fb.textContent='Feil valg. Les teksten over og prøv igjen.'; const r=document.createElement('button'); r.className='sec'; r.textContent='Prøv igjen'; r.onclick=renderOdd; fb.appendChild(document.createElement('br')); fb.appendChild(r); }
+        }; btns.appendChild(b); });
+      } renderOdd();
+    }
+    next.onclick=()=>{ if(idx<Qs.length-1){ idx++; show(); } else { if(corr===Qs.length) afterQuiz(); else { const warn=document.createElement('div'); warn.className='result'; warn.textContent='Du må ha alle riktige for å gå videre.'; box.appendChild(warn);} } };
+    show();
+  }
+
+  // ==== Rom 4: 5-spm quiz ====
+  const R4=[
+    { q:"Hvor mange elektroner får plass i det innerste elektronskallet?", o:["2","4","6","8"], c:"2" },
+    { q:"Når et atom gir fra seg eller tar opp elektroner, hva blir det da?", o:["Et molekyl","Et ion","En nøytron","En gass"], c:"Et ion" },
+    { q:"Hvorfor reagerer ikke edelgassene?", o:["De har ingen elektroner","De er veldig tunge","De har fullt ytterskall","De mangler protoner"], c:"De har fullt ytterskall" },
+    { q:"Hvor mange elektroner får plass i skall nummer to?", o:["4","6","8","10"], c:"8" },
+    { q:"Hva har grunnstoffene i samme gruppe til felles?", o:["Samme antall protoner","Samme antall nøytroner","Samme antall ytterelektroner","Samme atommasse"], c:"Samme antall ytterelektroner" }
+  ];
+  function renderRoom4(){
+    const code=getChosen(4)||"KODE";
+    let idx=0,corr=0;
+    const q=document.createElement('div'); const ans=document.createElement('div'); ans.className='answers';
+    const next=document.createElement('button'); next.className='pri'; next.textContent='Neste'; next.disabled=true;
+    const fb=document.createElement('div'); fb.className='result'; fb.style.display='none';
+    roomPlaceholder.append(q,ans,next,fb);
+    const Qs=R4.map(q=>({q:q.q,o:shuffle(q.o),c:q.c}));
+    function show(){ const it=Qs[idx]; q.textContent=`Spørsmål ${idx+1} av ${Qs.length}: ${it.q}`; ans.innerHTML=''; next.disabled=true;
+      it.o.forEach(op=>{ const b=document.createElement('button'); b.textContent=op; b.onclick=()=>{ [...ans.children].forEach(x=>x.disabled=true); if(op===it.c){corr++; b.style.border='2px solid #10b981'} else {b.style.border='2px solid #ef4444'}; next.disabled=false; }; ans.appendChild(b); });
+    }
+    function done(){ ans.innerHTML=''; next.style.display='none'; fb.style.display='block';
+      if(corr===Qs.length){ awardCode(4, code, fb); const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 5'; n.onclick=()=>openRoom(5); fb.appendChild(document.createElement('br')); fb.appendChild(n); }
+      else { fb.textContent=`Du fikk ${corr}/${Qs.length}. Du må ha alle riktige.`; const r=document.createElement('button'); r.className='sec'; r.textContent='Prøv igjen'; r.onclick=()=>{idx=0;corr=0;fb.style.display='none';next.style.display='inline-block';show();}; fb.appendChild(document.createElement('br')); fb.appendChild(r); } }
+    next.onclick=()=>{ if(idx<Qs.length-1){ idx++; show(); } else done(); };
+    show();
+  }
+
+  // ==== Rom 5: Snake ====
+  function renderRoom5(){
+    const code=getChosen(5)||"KODE";
+    const wrap=document.createElement('div'); wrap.className='snake-wrap'; roomPlaceholder.appendChild(wrap);
+    const hud=document.createElement('div'); const score=document.createElement('span'); score.textContent='Poeng: 0/20'; const status=document.createElement('span'); status.textContent='Klar';
+    const start=document.createElement('button'); start.className='pri'; start.textContent='Start'; hud.className='row'; hud.append(score,status,start);
+    const canvas=document.createElement('canvas'); canvas.className='snake'; canvas.width=300; canvas.height=300;
+    const fb=document.createElement('div'); fb.className='result';
+    wrap.append(hud,canvas,fb);
+    const ctx=canvas.getContext('2d'); const GRID=20, cell=15, L=GRID*cell;
+    let snake, dir, nextDir, food, run=false, over=false, pts=0, timer=null;
+    function reset(){ snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}]; dir={x:1,y:0}; nextDir={x:1,y:0}; food={x:5,y:5}; pts=0; score.textContent='Poeng: 0/20'; over=false; run=false; draw(); fb.innerHTML=''; status.textContent='Klar'; }
+    function draw(){ ctx.fillStyle='#0b1229'; ctx.fillRect(0,0,L,L); ctx.fillStyle='#7ef29a'; ctx.fillRect(food.x*cell+2,food.y*cell+2,cell-4,cell-4); ctx.fillStyle='#6ee7b7'; ctx.fillRect(snake[0].x*cell+2,snake[0].y*cell+2,cell-4,cell-4); ctx.fillStyle='#4f8cff'; for(let i=1;i<snake.length;i++) ctx.fillRect(snake[i].x*cell+2,snake[i].y*cell+2,cell-4,cell-4); }
+    function step(){ dir=nextDir; const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y}; if(h.x<0||h.y<0||h.x>=GRID||h.y>=GRID) return gameOver();
+      for(let i=0;i<snake.length;i++) if(snake[i].x===h.x&&snake[i].y===h.y) return gameOver();
+      snake.unshift(h); if(h.x===food.x&&h.y===food.y){ pts++; score.textContent='Poeng: '+pts+'/20'; food={x:(food.x+7)%GRID,y:(food.y+3)%GRID};
+        if(pts>=20){ run=false; over=true; clearInterval(timer); status.textContent='Fullført!'; const res=document.createElement('div'); res.className='result'; awardCode(5, code, res); const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 6'; n.onclick=()=>openRoom(6); res.appendChild(document.createElement('br')); res.appendChild(n); fb.appendChild(res); return; } } else { snake.pop(); } draw(); }
+    function gameOver(){ run=false; over=true; clearInterval(timer); status.textContent='Game Over'; }
+    function startGame(){ if(run||over) return; run=true; status.textContent='Spiller…'; timer=setInterval(step,140); }
+    function blockKeys(e){ const k=e.key||e.keyCode; if(k===' '||k==='Spacebar'||k===32||k==='ArrowUp'||k===38||k==='ArrowDown'||k===40||k==='ArrowLeft'||k===37||k==='ArrowRight'||k===39||k==='w'||k==='a'||k==='s'||k==='d'||k==='W'||k==='A'||k==='S'||k==='D'){ e.preventDefault(); } }
+    function keys(e){ const k=e.key||e.keyCode; if(over) return; if(k===' '||k==='Spacebar'||k===32){ e.preventDefault(); if(!run) startGame(); return;} if(!run) return;
+      if(k==='ArrowUp'||k===38||k==='w'||k==='W'){ e.preventDefault(); if(!(snake.length>1&&dir.y===1)) nextDir={x:0,y:-1}; }
+      if(k==='ArrowDown'||k===40||k==='s'||k==='S'){ e.preventDefault(); if(!(snake.length>1&&dir.y===-1)) nextDir={x:0,y:1}; }
+      if(k==='ArrowLeft'||k===37||k==='a'||k==='A'){ e.preventDefault(); if(!(snake.length>1&&dir.x===1)) nextDir={x:-1,y:0}; }
+      if(k==='ArrowRight'||k===39||k==='d'||k==='D'){ e.preventDefault(); if(!(snake.length>1&&dir.x===-1)) nextDir={x:1,y:0}; }
+    }
+    window.addEventListener('keydown', blockKeys, false);
+    window.addEventListener('keydown', keys, false);
+    btnBack.addEventListener('click', ()=>{ window.removeEventListener('keydown',blockKeys,false); window.removeEventListener('keydown',keys,false); }, {once:true});
+    btnOverview.addEventListener('click', ()=>{ window.removeEventListener('keydown',blockKeys,false); window.removeEventListener('keydown',keys,false); }, {once:true});
+    reset(); start.onclick=()=>{ if(over){ reset(); } startGame(); };
+  }
+
+  // ==== Rom 6: Matching ====
+  function renderRoom6(){
+    const code=getChosen(6)||"KODE";
+    const items=[
+      {term:"Proton", def:"Partikkel i atomkjernen med positiv ladning (+1)"},
+      {term:"Nøytron", def:"Partikkel i atomkjernen uten elektrisk ladning"},
+      {term:"Elektron", def:"Partikkel som beveger seg i skall rundt kjernen, ladning −1"},
+      {term:"Atomnummer", def:"Antall protoner i kjernen (bestemmer grunnstoff)"},
+      {term:"Isotop", def:"Atomer av samme grunnstoff med ulikt antall nøytroner"}
+    ];
+    const opts=shuffle(items.map(i=>i.term));
+    const info=document.createElement('div'); info.className='result'; info.innerHTML='<strong>Match:</strong> Velg riktig ord til hver definisjon.';
+    const list=document.createElement('div'); list.className='result'; roomPlaceholder.append(info,list);
+    const rows=items.map(it=>{
+      const r=document.createElement('div'); r.className='row';
+      const def=document.createElement('div'); def.className='text'; def.textContent=it.def; def.style.flex='2';
+      const sel=document.createElement('select'); sel.style.flex='1'; sel.innerHTML = "<option value='' disabled selected>Velg ord…</option>"+opts.map(o=>`<option>${o}</option>`).join("");
+      const mark=document.createElement('span');
+      r.append(def,sel,mark); list.appendChild(r);
+      return {it,sel,mark};
+    });
+    const actions=document.createElement('div'); actions.className='row'; const check=document.createElement('button'); check.className='pri'; check.textContent='Sjekk alle';
+    const fb=document.createElement('div'); fb.className='result'; actions.append(check); roomPlaceholder.append(actions,fb);
+    check.onclick=()=>{
+      let ok=0; rows.forEach(({it,sel,mark})=>{ const v=(sel.value||'').trim(); if(v===it.term){ ok++; mark.textContent='✅'; mark.className='ok'; } else { mark.textContent=v? '✖':'•'; mark.className=v?'err':''; } });
+      if(ok===rows.length){ const res=document.createElement('div'); res.className='result'; awardCode(6, code, res); fb.innerHTML=''; fb.appendChild(res); }
+      else { fb.textContent=`Du har ${ok}/${rows.length} riktige. Korriger og prøv igjen.`; }
+    };
+  }
+
+  // ==== Rom 7: Kjemi – formelvalg ====
+  function renderRoom7(){
+    const roundCode = getChosen(7)||"KODE";
+    const intro=document.createElement('div'); intro.className='result';
+    intro.textContent="Velg riktig kjemisk formel for hvert stoff:";
+    roomPlaceholder.appendChild(intro);
+
+    const questions=[
+      {q:"Vann",opts:["H2O","CO2","NaCl"],ans:"H2O"},
+      {q:"Karbondioksid",opts:["CO2","O2","H2O"],ans:"CO2"},
+      {q:"Oksygen",opts:["H2O","O2","NaCl"],ans:"O2"},
+      {q:"Salt",opts:["NaCl","H2O","CO2"],ans:"NaCl"}
+    ];
+
+    const form=document.createElement('form');
+    questions.forEach((qu,qi)=>{
+      const fs=document.createElement('fieldset');
+      const lg=document.createElement('legend'); lg.textContent=qu.q; fs.appendChild(lg);
+      qu.opts.forEach(opt=>{
+        const label=document.createElement('label');
+        const radio=document.createElement('input'); radio.type='radio'; radio.name='q'+qi; radio.value=opt;
+        label.appendChild(radio); label.append(" "+opt);
+        fs.appendChild(label);
+      });
+      form.appendChild(fs);
+    });
+    roomPlaceholder.appendChild(form);
+
+    const btn=document.createElement('button'); btn.className='pri'; btn.type='button'; btn.textContent='Sjekk';
+    const fb=document.createElement('div'); fb.className='result';
+    btn.onclick=()=>{
+      const answers=questions.map((qu,qi)=>{
+        const sel=form.querySelector("input[name=q"+qi+"]:checked");
+        return sel?sel.value:null;
+      });
+      if(answers.every((a,i)=>a===questions[i].ans)){
+        awardCode(7,roundCode,fb);
+        const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 8'; n.onclick=()=>openRoom(8);
+        fb.appendChild(document.createElement('br')); fb.appendChild(n);
+      } else {
+        fb.textContent="❌ Ikke riktig. Sjekk svarene dine.";
+      }
+    };
+    roomPlaceholder.appendChild(btn);
+    roomPlaceholder.appendChild(fb);
+  }
+
+  // ==== Rom 8: Balanser reaksjoner ====
+  function renderRoom8(){
+    const code = getChosen(8)||"KODE";
+    const intro=document.createElement('div'); intro.className='result';
+    intro.innerHTML = "<strong>Balanser reaksjonene</strong>. Fyll inn heltall foran hvert stoff.";
+    roomPlaceholder.appendChild(intro);
+
+    const tasks=[
+      {left:[{f:"H2",coef:2},{f:"O2",coef:1}], right:[{f:"H2O",coef:2}]},
+      {left:[{f:"Na",coef:2},{f:"Cl2",coef:1}], right:[{f:"NaCl",coef:2}]},
+      {left:[{f:"N2",coef:1},{f:"H2",coef:3}], right:[{f:"NH3",coef:2}]}
+    ];
+
+    const fb=document.createElement('div'); fb.className='result';
+
+    function makeEq(task, idx){
+      const box=document.createElement('div'); box.className='result';
+      const title=document.createElement('div'); title.innerHTML = "<strong>Reaksjon "+(idx+1)+":</strong>";
+      box.appendChild(title);
+      const line=document.createElement('div'); line.className='row';
+      function addSide(side){
+        side.forEach((sp,i)=>{
+          const inp=document.createElement('input'); inp.type='number'; inp.min='1'; inp.step='1'; inp.placeholder='?'; inp.style.width='64px';
+          inp.dataset.target = sp.coef;
+          line.appendChild(inp);
+          const lab=document.createElement('span'); lab.textContent=' '+sp.f+' '; line.appendChild(lab);
+          if(i<side.length-1){ const plus=document.createElement('span'); plus.textContent=' + '; line.appendChild(plus); }
+        });
+      }
+      addSide(task.left);
+      const arr=document.createElement('span'); arr.textContent='  →  '; arr.style.margin='0 8px'; line.appendChild(arr);
+      addSide(task.right);
+      box.appendChild(line);
+      return box;
+    }
+
+    const forms = tasks.map((t,i)=> makeEq(t,i));
+    forms.forEach(f=>roomPlaceholder.appendChild(f));
+
+    const btn=document.createElement('button'); btn.className='pri'; btn.textContent='Sjekk alle';
+    btn.onclick=()=>{
+      const inputs = roomPlaceholder.querySelectorAll('input[type=number]');
+      let allFilled = true, allCorrect = true;
+      inputs.forEach(inp=>{
+        const val = parseInt(inp.value||'0',10);
+        if(!val || val<1){ allFilled=false; allCorrect=false; return; }
+        if(val !== parseInt(inp.dataset.target,10)){ allCorrect = false; }
+      });
+      if(!allFilled){ fb.textContent = "Fyll inn alle koeffisientene (bare hele positive tall)."; return; }
+      if(allCorrect){
+        fb.innerHTML='';
+        awardCode(8, code, fb);
+        const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 9'; n.onclick=()=>openRoom(9);
+        fb.appendChild(document.createElement('br')); fb.appendChild(n);
+      } else {
+        fb.textContent="❌ Ikke riktig ennå. Sjekk at antall atomer er likt på begge sider.";
+      }
+    };
+    roomPlaceholder.appendChild(btn);
+    roomPlaceholder.appendChild(fb);
+  }
+
+  // ==== Rom 9: Rask symbol-quiz ====
+  function renderRoom9(){
+    const code=getChosen(9)||"KODE";
+    const qs=[
+      {q:"Hva er symbol for Natrium?", opts:["Na","N","Ne"], c:"Na"},
+      {q:"Hva er symbol for Klor?", opts:["K","Cl","Kr"], c:"Cl"},
+      {q:"Hva er symbol for Oksygen?", opts:["O","Ox","Og"], c:"O"}
+    ];
+    let idx=0, corr=0;
+    const q=document.createElement('div'); const ans=document.createElement('div'); ans.className='answers';
+    const next=document.createElement('button'); next.className='pri'; next.textContent='Neste'; next.disabled=true;
+    const fb=document.createElement('div'); fb.className='result'; fb.style.display='none';
+    roomPlaceholder.append(q,ans,next,fb);
+    function show(){ const it=qs[idx]; q.textContent=`Spørsmål ${idx+1} av ${qs.length}: ${it.q}`; ans.innerHTML=''; next.disabled=true;
+      shuffle(it.opts).forEach(op=>{ const b=document.createElement('button'); b.textContent=op; b.onclick=()=>{ [...ans.children].forEach(x=>x.disabled=true); if(op===it.c){ corr++; b.style.border='2px solid #10b981'; } else { b.style.border='2px solid #ef4444'; } next.disabled=false; }; ans.appendChild(b); }); }
+    function done(){ ans.innerHTML=''; next.style.display='none'; fb.style.display='block';
+      if(corr===qs.length){ awardCode(9, code, fb); const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 10'; n.onclick=()=>openRoom(10); fb.appendChild(document.createElement('br')); fb.appendChild(n); }
+      else { fb.textContent=`Du fikk ${corr}/${qs.length}. Du må ha alle riktige.`; const r=document.createElement('button'); r.className='sec'; r.textContent='Prøv igjen'; r.onclick=()=>{idx=0;corr=0;fb.style.display='none';next.style.display='inline-block';show();}; fb.appendChild(document.createElement('br')); fb.appendChild(r); } }
+    next.onclick=()=>{ if(idx<qs.length-1){ idx++; show(); } else done(); };
+    show();
+  }
+
+  // ==== Rom 10: Molekyl‑bygger (spill) ====
+  function renderRoom10(){
+    const code=getChosen(10)||"KODE";
+    const wrap=document.createElement('div'); wrap.className='ion-wrap'; roomPlaceholder.appendChild(wrap);
+    const hud=document.createElement('div'); hud.className='hud';
+    const goalEl=document.createElement('span'); goalEl.className='chip'; goalEl.textContent='Mål: –';
+    const needEl=document.createElement('span'); needEl.className='chip'; needEl.textContent='Gjenstår: –';
+    const roundEl=document.createElement('span'); roundEl.className='chip'; roundEl.textContent='Runde 1/3';
+    const statusEl=document.createElement('span'); statusEl.className='chip'; statusEl.textContent='Klar';
+    const start=document.createElement('button'); start.className='pri'; start.textContent='Start / Space';
+    hud.append(goalEl,needEl,roundEl,statusEl,start);
+    const c=document.createElement('canvas'); c.className='ion'; c.width=320; c.height=420;
+    wrap.append(hud,c);
+    const fb=document.createElement('div'); fb.className='result'; wrap.appendChild(fb);
+
+    const ctx=c.getContext('2d');
+    const W=c.width,H=c.height;
+    const beaker={x:W/2-26,y:H-28,w:52,h:16,speed:4.2};
+    let left=false,right=false;
+    let running=false, over=false;
+    let round=0;
+    let need={}, name='';
+    let items=[], spawnTick=0;
+    let spawnEvery=26;
+    const gravMin=1.1, gravMax=2.2;
+
+    const TARGETS=[
+      {name:"H₂O", req:{H:2,O:1}, pool:['H','O','C','Na','Cl','N','He','K']},
+      {name:"CO₂", req:{C:1,O:2}, pool:['H','O','C','Na','Cl','N','He','S']},
+      {name:"NaCl", req:{Na:1,Cl:1}, pool:['H','O','C','Na','Cl','K','Mg','He']}
+    ];
+
+    function rnd(a,b){ return Math.random()*(b-a)+a; }
+    function clone(obj){ return JSON.parse(JSON.stringify(obj)); }
+    function needString(obj){ const parts=[]; for(const k of Object.keys(obj)) if(obj[k]>0) parts.push(k + '×' + obj[k]); return parts.length? parts.join(' , ') : 'Ingen'; }
+    function colorFor(kind){ if(kind==='H') return '#8be9fd'; if(kind==='O') return '#a7f3d0'; if(kind==='C') return '#fcd34d'; if(kind==='Na') return '#93c5fd'; if(kind==='Cl') return '#fca5a5'; return '#c4b5fd'; }
+
+    function setRound(r){
+      round=r;
+      const t=TARGETS[round];
+      need = clone(t.req);
+      name = t.name;
+      goalEl.textContent='Mål: '+name;
+      roundEl.textContent='Runde '+(round+1)+'/'+TARGETS.length;
+      needEl.textContent='Gjenstår: '+needString(need);
+      statusEl.textContent='Klar';
+    }
+    function drawBG(){
+      ctx.fillStyle='#0b1229'; ctx.fillRect(0,0,W,H);
+      ctx.strokeStyle='rgba(255,255,255,.05)'; ctx.lineWidth=1;
+      for(let x=0;x<W;x+=32){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+      for(let y=0;y<H;y+=32){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+    }
+    function drawBeaker(){ ctx.fillStyle='#7ef29a'; ctx.fillRect(beaker.x,beaker.y,beaker.w,beaker.h); }
+    function drawItem(it){
+      ctx.fillStyle = colorFor(it.kind);
+      ctx.beginPath(); ctx.arc(it.x,it.y,it.r,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#061224'; ctx.font='bold 13px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(it.kind, it.x, it.y);
+    }
+    function canAccept(kind){ return (need[kind]||0) > 0; }
+    function spawn(){
+      const pool = TARGETS[round].pool;
+      const kind = pool[Math.floor(Math.random()*pool.length)];
+      items.push({kind, x:rnd(14,W-14), y:-14, r:14, vy:rnd(1.1,2.2)});
+    }
+    function update(){
+      if(left) beaker.x -= beaker.speed;
+      if(right) beaker.x += beaker.speed;
+      if(beaker.x<2) beaker.x=2;
+      if(beaker.x+beaker.w>W-2) beaker.x=W-2-beaker.w;
+      spawnTick++; if(spawnTick>spawnEvery){ spawn(); spawnTick=0; }
+      items.forEach(it=> it.y += it.vy);
+      items = items.filter(it=>{
+        if(it.y - it.r > H) return false;
+        const withinX = it.x > beaker.x && it.x < beaker.x + beaker.w;
+        const withinY = (it.y + it.r) > beaker.y && (it.y - it.r) < (beaker.y + beaker.h);
+        if(withinX && withinY){
+          if(canAccept(it.kind)){
+            need[it.kind] -= 1;
+            needEl.textContent='Gjenstår: '+needString(need);
+            if(Object.values(need).every(v=>v===0)){
+              round++;
+              if(round>=TARGETS.length){
+                running=false; over=true; statusEl.textContent='Fullført!';
+                const res=document.createElement('div'); res.className='result';
+                awardCode(10, code, res);
+                const n=document.createElement('button'); n.className='pri'; n.textContent='Åpne Rom 11'; n.onclick=()=>openRoom(11);
+                res.appendChild(document.createElement('br')); res.appendChild(n);
+                fb.innerHTML=''; fb.appendChild(res);
+                return false;
+              } else {
+                statusEl.textContent='Molekyl klart! Neste …';
+                setRound(round); items=[]; spawnTick=0;
+              }
+            }
+            return false;
+          } else {
+            gameOver('Feil atom ('+it.kind+') – start på nytt.');
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+    function render(){ drawBG(); drawBeaker(); items.forEach(drawItem); }
+    function loop(){ if(!running) return; update(); render(); requestAnimationFrame(loop); }
+    function resetGame(){ items=[]; spawnTick=0; left=false; right=false; running=false; over=false; setRound(0); fb.textContent=''; render(); }
+    function startGame(){ if(running) return; if(over) resetGame(); running=true; statusEl.textContent='Spiller…'; loop(); }
+    function gameOver(msg){ running=false; over=true; statusEl.textContent='Game Over'; fb.textContent='❌ '+(msg||'Game Over'); }
+
+    function preventArrowScroll(e){ if(_isTypingTarget(e)) return; const k=e.key; if(k==='ArrowLeft'||k==='ArrowRight'||k===' '||k==='Spacebar'||k==='a'||k==='A'||k==='d'||k==='D'){ e.preventDefault(); } }
+    window.addEventListener('keydown', preventArrowScroll, {passive:false});
+    window.addEventListener('keydown', (e)=>{ if(_isTypingTarget(e)) return;  if(_isTypingTarget(e)) return;  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A'){ left=true; } if(e.key==='ArrowRight'||e.key==='d'||e.key==='D'){ right=true; } if(e.key===' '||e.key==='Spacebar'){ startGame(); } });
+    window.addEventListener('keyup', (e)=>{ if(_isTypingTarget(e)) return;  if(_isTypingTarget(e)) return;  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A'){ left=false; } if(e.key==='ArrowRight'||e.key==='d'||e.key==='D'){ right=false; } });
+    let touching=false;
+    c.addEventListener('touchstart', (e)=>{ touching=true; startGame(); }, {passive:true});
+    c.addEventListener('touchmove', (e)=>{ if(!touching) return; const rect=c.getBoundingClientRect(); const x=e.touches[0].clientX-rect.left; beaker.x=Math.max(2,Math.min(W-2-beaker.w,x-beaker.w/2)); e.preventDefault(); }, {passive:false});
+    c.addEventListener('touchend', ()=>{ touching=false; }, {passive:true});
+
+    function _isTypingTarget(e){ const t=e.target; return t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable); }
+    function _isTypingTarget(e){ const t=e.target; return t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable); }
+    const tearDown = ()=>{
+      window.removeEventListener('keydown', preventArrowScroll, {passive:false});
+      window.removeEventListener('keydown', ()=>{});
+      window.removeEventListener('keyup', ()=>{});
+    };
+    document.getElementById('btnBack').addEventListener('click', tearDown, {once:true});
+    document.getElementById('btnOverview').addEventListener('click', tearDown, {once:true});
+
+    resetGame();
+    start.onclick=startGame;
+  }
+
+  // ==== Rom 11: Sluttlås – skriv alle kodene ====
+  
+  // ==== Rom 11: Sluttlås – skriv alle kodene (lengre felt) ====
+  
+  // ==== Rom 11: Sluttlås – skriv alle kodene (lengre felt + bedre input) ====
+  function renderRoom11(){
+    const holder=document.createElement('div'); holder.className='result';
+    holder.innerHTML='<strong>Siste steg:</strong> Skriv inn kodene fra Rom 1–10 for å få pokalen!';
+    const form=document.createElement('div'); form.className='result';
+    const inputs=[];
+    for(let i=1;i<=10;i++){
+      const row=document.createElement('div'); row.className='row';
+      const label=document.createElement('label'); label.textContent='Rom '+i+':';
+      const inp=document.createElement('input');
+      inp.type='text';
+      inp.placeholder='Kode fra Rom '+i;
+      inp.maxLength=24;  // økt ytterligere
+      inp.autocomplete='off';
+      inp.inputMode='latin';
+      inp.style.minWidth='180px';
+      const sanitize=(s)=> (s||'').toUpperCase().replace(/[^A-Z0-9ÆØÅ]/g,'');
+      inp.oninput=()=>{ inp.value=sanitize(inp.value); };
+      inp.onpaste=(e)=>{
+        try{
+          const text=(e.clipboardData||window.clipboardData).getData('text');
+          if(text){ e.preventDefault(); inp.value=sanitize(text); }
+        }catch(_){}
+      };
+      row.append(label,inp); form.appendChild(row); inputs.push({i,inp});
+    }
+    const btn=document.createElement('button'); btn.className='pri'; btn.textContent='Sjekk alle koder';
+    const fb=document.createElement('div'); fb.className='result';
+    btn.onclick=()=>{
+      let ok=true, wrong=[];
+      for(const {i,inp} of inputs){
+        const want=localStorage.getItem(codeKeyFor(i))||'';
+        const got=(inp.value||'').toUpperCase();
+        if(!want || got!==want){ ok=false; wrong.push(i); }
+      }
+      if(ok){
+        fb.innerHTML='';
+        const cup=document.createElement('div'); cup.className='trophy'; cup.textContent='🏆';
+        const msg=document.createElement('div'); msg.innerHTML='<strong>Gratulerer!</strong> Du har klart hele eskaperoomet!';
+        fb.append(cup,msg);
+      } else {
+        fb.textContent='❌ Noe stemmer ikke for rom: '+wrong.join(', ')+' – sjekk kodene dere har notert.';
+      }
+    };
+    roomPlaceholder.append(holder,form,btn,fb);
+  }
+
+
+
+  // ==== Navigasjon ====
+  btnBack.onclick=()=>{ screen.classList.remove('active'); btnOverview.hidden=true; };
+  btnOverview.onclick=()=>{ screen.classList.remove('active'); btnOverview.hidden=true; renderOverview(); };
+  btnNewRound.onclick=()=>{
+    localStorage.removeItem(SKEY_SESSION);
+    localStorage.removeItem(SKEY_CODES);
+    for(let i=1;i<=TOTAL;i++){ localStorage.setItem(keyFor(i),'0'); localStorage.removeItem(codeKeyFor(i)); }
+    localStorage.setItem(keyFor(1),'1'); ensureRound(); renderOverview(); screen.classList.remove('active'); btnOverview.hidden=true;
+  };
+
+  ensureRound();
+  renderOverview();
+
+  // ==== PIN ====
+  const PIN = "UTNE";
+  const pinModal = document.getElementById('pinModal');
+  const pinInputs = Array.from(pinModal.querySelectorAll('input'));
+  const pinError = document.getElementById('pinError');
+  const pinCancel = document.getElementById('pinCancel');
+  const pinOk = document.getElementById('pinOk');
+  let pinTarget = null;
+  function openPin(roomId){
+    pinTarget = roomId;
+    pinError.textContent = "";
+    pinInputs.forEach(i=> i.value="");
+    pinModal.classList.add('open');
+    setTimeout(()=>pinInputs[0].focus(), 10);
+  }
+  function closePin(){ pinModal.classList.remove('open'); pinTarget = null; }
+  function readPin(){ return pinInputs.map(i=>(i.value||'').toUpperCase()).join(''); }
+  
+  function verifyPin(){
+    if(readPin() === PIN && pinTarget!=null){
+      // Unlock selected room
+      setUnlocked(pinTarget,true);
+      renderOverview();
+      openRoom(pinTarget);
+      // Reveal that room's code immediately (store + banner)
+      try {
+        const c = (getChosen(pinTarget)||"KODE").toString().toUpperCase();
+        localStorage.setItem(codeKeyFor(pinTarget), c);
+        insertTop(pinTarget, c, false);
+        const note=document.createElement('div'); note.className='result'; note.textContent='(Koden ble vist via lærer-PIN)';
+        document.getElementById('roomPlaceholder').appendChild(note);
+      } catch(_) {}
+      closePin();
+    }
+    else {
+      pinError.textContent = "Feil PIN";
+    }
+  }
+pinCancel.onclick = closePin;
+  pinOk.onclick = verifyPin;
+  pinInputs.forEach((inp,idx)=>{
+    inp.addEventListener('input',()=>{
+      inp.value=(inp.value||'').slice(0,1).toUpperCase();
+      if(inp.value && idx<pinInputs.length-1) pinInputs[idx+1].focus();
+    });
+    inp.addEventListener('keydown',(e)=>{
+      if(e.key==='Backspace' && !inp.value && idx>0) pinInputs[idx-1].focus();
+      if(e.key==='Enter') verifyPin();
+    });
+  });
+  window.openPin = openPin;
+  window.openRoom = openRoom;
+  window.renderOverview = renderOverview;
+
+})();
+</script>
+</body>
+</html>
